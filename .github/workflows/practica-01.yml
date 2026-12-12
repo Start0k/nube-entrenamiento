@@ -1,0 +1,50 @@
+name: Evaluacion Practica 01
+
+on:
+  push:
+    paths:
+      - 'practica-01/**'
+      - '.github/workflows/practica-01.yml'
+  workflow_dispatch:
+
+jobs:
+  evaluacion:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: practica-01/despliegue/orquestacion
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Validar Docker Compose
+        run: docker compose config
+
+      - name: Construir imagen
+        run: docker compose build
+
+      - name: Levantar servicios
+        run: docker compose up -d --wait --wait-timeout 180
+
+      - name: Verificar contenedores
+        run: docker compose ps
+
+      - name: Verificar API
+        run: curl -fsS http://127.0.0.1:8080/
+
+      - name: Verificar conexion a MySQL
+        run: curl -fsS http://127.0.0.1:8080/health
+
+      - name: Verificar productos
+        run: |
+          curl -fsS http://127.0.0.1:8080/productos | jq -e 'length == 3'
+
+      - name: Mostrar logs
+        if: always()
+        run: docker compose logs
+
+      - name: Limpiar entorno
+        if: always()
+        run: docker compose down -v
