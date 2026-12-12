@@ -1,0 +1,126 @@
+name: Evaluacion Practica 03
+
+on:
+  push:
+    paths:
+      - 'practica-03/**'
+      - '.github/workflows/practica-03.yml'
+  workflow_dispatch:
+
+jobs:
+  evaluacion:
+    runs-on: ubuntu-latest
+
+    env:
+      PUNTOS: 0
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: practica-03/despliegue/orquestacion
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Estructura - 5 puntos
+        continue-on-error: true
+        run: |
+          test -f ../imagen/Dockerfile
+          test -f ../datos/init.sql
+          test -f docker-compose.yml
+          test -f ../../fuente/servicio/main.py
+          test -f ../../fuente/servicio/requirements.txt
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Validar Compose - 5 puntos
+        continue-on-error: true
+        run: |
+          docker compose config
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Construir imagen - 5 puntos
+        continue-on-error: true
+        run: |
+          docker compose build
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Levantar servicios
+        continue-on-error: true
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+
+      - name: Verificar redes - 5 puntos
+        continue-on-error: true
+        run: |
+          API=$(docker compose ps -q api)
+          DB=$(docker compose ps -q db)
+
+          docker inspect "$API" | jq -e '.[0].NetworkSettings.Networks | has("practica03_red_frontend") and has("practica03_red_backend")'
+
+          docker inspect "$DB" | jq -e '.[0].NetworkSettings.Networks | has("practica03_red_backend") and (length == 1)'
+
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Healthcheck BD - 5 puntos
+        continue-on-error: true
+        run: |
+          ID=$(docker compose ps -q db)
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$ID")" = "healthy"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Healthcheck API - 5 puntos
+        continue-on-error: true
+        run: |
+          ID=$(docker compose ps -q api)
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$ID")" = "healthy"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Endpoint principal - 5 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS http://127.0.0.1:8080/ | grep -qx "Sistema de Pedidos"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Consultar pedidos GET - 5 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS http://127.0.0.1:8080/pedidos | jq -e 'length == 3'
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Registrar pedido POST - 10 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"cliente_id":2,"total":45000}' \
+            http://127.0.0.1:8080/pedidos | jq -e '.id == 4'
+
+          curl -fsS http://127.0.0.1:8080/pedidos | jq -e 'length == 4'
+
+          echo "PUNTOS=$((PUNTOS+10))" >> "$GITHUB_ENV"
+
+      - name: Persistencia - 10 puntos
+        continue-on-error: true
+        run: |
+          docker compose down
+          docker compose up -d --no-build --wait --wait-timeout 180
+
+          curl -fsS http://127.0.0.1:8080/pedidos | jq -e 'length == 4 and any(.[]; .total == 45000 and .cliente == "Maria")'
+
+          echo "PUNTOS=$((PUNTOS+10))" >> "$GITHUB_ENV"
+
+      - name: Mostrar logs
+        if: always()
+        run: docker compose logs
+
+      - name: Limpiar entorno
+        if: always()
+        run: docker compose down -v
+
+      - name: Resultado final
+        if: always()
+        run: |
+          echo "Puntaje obtenido: $PUNTOS / 60"
+          echo "## Resultado de evaluacion" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Puntaje: $PUNTOS / 60**" >> "$GITHUB_STEP_SUMMARY"
+          test "$PUNTOS" -eq 60

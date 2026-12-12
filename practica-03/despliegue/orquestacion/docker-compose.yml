@@ -1,0 +1,52 @@
+name: practica03
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: despliegue/imagen/Dockerfile
+    ports:
+      - "8080:5000"
+    environment:
+      DB_HOST: db
+      DB_USER: vendedor
+      DB_PASSWORD: vendedor123
+      DB_NAME: tienda
+    networks:
+      - red_frontend
+      - red_backend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS https://127.0.0.1:5000/ && curl -fsS https://127.0.0.1:5000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vendedor
+      POSTGRES_PASSWORD: vendedor123
+      POSTGRES_DB: tienda
+    networks:
+      - red_backend
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data
+      - ../datos/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vendedor -d && PGPASSWORD=vendedor123 psql -h 127.0.0.1 -U vendedor -d tienda -c 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  red_frontend:
+    driver: bridge
+  red_backend:
+    driver: bridge
+
+volumes:
+  datos_postgres:
