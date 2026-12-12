@@ -1,0 +1,108 @@
+name: Evaluacion Practica 02
+
+on:
+  push:
+    paths:
+      - 'practica-02/**'
+      - '.github/workflows/practica-02.yml'
+  workflow_dispatch:
+
+jobs:
+  evaluacion:
+    runs-on: ubuntu-latest
+
+    env:
+      PUNTOS: 0
+
+    defaults:
+      run:
+        working-directory: practica-02/despliegue/orquestacion
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Estructura de archivos - 5 puntos
+        continue-on-error: true
+        run: |
+          test -f ../imagen/Dockerfile
+          test -f ../datos/init.sql
+          test -f docker-compose.yml
+          test -f ../../fuente/servicio/index.php
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Validar Compose - 5 puntos
+        continue-on-error: true
+        run: |
+          docker compose config
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Construir imagen - 10 puntos
+        continue-on-error: true
+        run: |
+          docker compose build
+          echo "PUNTOS=$((PUNTOS+10))" >> "$GITHUB_ENV"
+
+      - name: Levantar servicios
+        continue-on-error: true
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+
+      - name: Healthcheck BD - 5 puntos
+        continue-on-error: true
+        run: |
+          ID=$(docker compose ps -q db)
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$ID")" = "healthy"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Healthcheck WEB - 5 puntos
+        continue-on-error: true
+        run: |
+          ID=$(docker compose ps -q web)
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$ID")" = "healthy"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Endpoint principal - 5 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS http://127.0.0.1:8080/ | grep -q "Sistema Empresa"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Conexion a BD - 5 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS http://127.0.0.1:8080/health.php | grep -qx "OK"
+          echo "PUNTOS=$((PUNTOS+5))" >> "$GITHUB_ENV"
+
+      - name: Datos iniciales - 10 puntos
+        continue-on-error: true
+        run: |
+          curl -fsS http://127.0.0.1:8080/empleados.php | jq -e 'length == 3'
+          echo "PUNTOS=$((PUNTOS+10))" >> "$GITHUB_ENV"
+
+      - name: Persistencia - 10 puntos
+        continue-on-error: true
+        run: |
+          docker compose exec -T db mariadb -u admin -padmin123 empresa -e "INSERT INTO empleados (nombre,cargo,sueldo) VALUES ('Prueba','Test',500000);"
+
+          docker compose down
+          docker compose up -d --no-build --wait --wait-timeout 180
+
+          curl -fsS http://127.0.0.1:8080/empleados.php | jq -e 'length == 4'
+
+          echo "PUNTOS=$((PUNTOS+10))" >> "$GITHUB_ENV"
+
+      - name: Mostrar logs
+        if: always()
+        run: docker compose logs
+
+      - name: Limpiar entorno
+        if: always()
+        run: docker compose down -v
+
+      - name: Resultado final
+        if: always()
+        run: |
+          echo "Puntaje obtenido: $PUNTOS / 60"
+          echo "## Resultado de evaluacion" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Puntaje: $PUNTOS / 60**" >> "$GITHUB_STEP_SUMMARY"
+          test "$PUNTOS" -eq 60
