@@ -11,5 +11,5 @@ INSERT INTO empleados (nombre, cargo, sueldo)
 
 VALUES
 ('Pedro', 'Administrador', 950000),
-('Maria', 'Vendedora, 650000'),
+('Maria', 'Vendedora', 650000),
 ('Carlos', 'Soporte', 750000);

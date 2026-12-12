@@ -27,7 +27,7 @@ services:
   db:
     image: mariadb:11.4
     environment:
-      MARIADB_ROOT_PASSWORD: root 123
+      MARIADB_ROOT_PASSWORD: root123
       MARIADB_DATABASE: empresa
       MARIADB_USER: admin
       MARIADB_PASSWORD: admin123
