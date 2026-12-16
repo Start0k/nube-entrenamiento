@@ -1,0 +1,62 @@
+name: examen-cloud
+
+services:
+  sistema:
+    build: ./backend
+    ports:
+      - "8080:3000"
+    environment:
+      DB_HOST: servidor_db
+      DB_USER: app
+      DB_PASSWORD: app123
+      DB_NAME: empresa_cloud
+    depends_on:
+      servidor_db:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - red-cloud
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/package.json
+
+        - action: sync+restart
+          path: ./backend/index.js
+          target: /app/index.js
+
+
+  servidor_db:
+    image: mariadb:11.4
+    ports:
+      - "3307:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: root123
+      MARIADB_USER: app
+      MARIADB_PASSWORD: app123
+      MARIADB_DATABASE: empresa_cloud
+    volumes:
+      - datos-cloud:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - red-cloud
+
+
+volumes:
+  datos-cloud:
+
+networks:
+  red-cloud:
+    driver: bridge

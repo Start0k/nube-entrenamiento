@@ -1,0 +1,26 @@
+name: practica
+
+services:
+  app:
+    build: ./app
+    ports:
+      - "8080:3000"
+    environment:
+      DB_HOST: db
+      DB_USER: admin
+      DB_PASSWORD: admin123
+      DB_NAME: empresa
+  db:
+    image: mariadb:11.4
+    ports:
+      - "3307:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: root123
+      MARIADB_DATABASE: empresa
+      MARIADB_USER: admin
+      MARIADB_PASSWORD: admin123
+    volumes:
+      - datos-empresa:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+volumes:
+  datos-empresa:
